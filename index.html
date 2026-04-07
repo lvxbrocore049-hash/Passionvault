@@ -1,0 +1,2461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#111111" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-title" content="Vault" />
+<link rel="manifest" href="manifest.json" />
+<title>Vault — Personal Gallery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300;0,500;1,300&family=Space+Mono:wght@400;700&family=DM+Serif+Display:ital@0;1&family=Syne:wght@400;700;800&family=Libre+Baskerville:ital@0;1&display=swap" rel="stylesheet" />
+
+<style>
+  :root {
+    --sidebar-w: 280px;
+    --accent: #1a1a1a;
+    --bg: #f8f7f4;
+    --card-bg: #ffffff;
+    --text: #1a1a1a;
+    --subtext: #888;
+    --sidebar-bg: #111111;
+    --sidebar-text: #e8e8e8;
+    --radius: 14px;
+    --folder-color: #6b6b6b;
+    --transition: 0.38s cubic-bezier(0.77, 0, 0.18, 1);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  /* ─── LAYOUT ─── */
+  #app {
+    display: flex;
+    height: 100vh;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* ─── SIDEBAR ─── */
+  #sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    width: var(--sidebar-w);
+    height: 100%;
+    background: var(--sidebar-bg);
+    z-index: 100;
+    transform: translateX(-100%);
+    transition: transform var(--transition);
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid #222;
+    will-change: transform;
+  }
+
+  #sidebar.open { transform: translateX(0); }
+
+  .sidebar-header {
+    padding: 28px 22px 14px;
+    border-bottom: 1px solid #222;
+  }
+
+  .sidebar-logo {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    font-weight: 300;
+    color: #fff;
+    letter-spacing: -0.5px;
+    margin-bottom: 3px;
+  }
+
+  .sidebar-sub {
+    font-size: 11px;
+    color: #555;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+  }
+
+  #btn-new-folder {
+    margin: 16px 16px 8px;
+    padding: 11px 16px;
+    background: transparent;
+    border: 1px dashed #333;
+    border-radius: 10px;
+    color: #888;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
+    width: calc(100% - 32px);
+  }
+
+  #btn-new-folder:hover {
+    border-color: #555;
+    color: #bbb;
+    background: #181818;
+  }
+
+  #btn-new-folder .plus { font-size: 18px; line-height: 1; }
+
+  .folder-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0 24px;
+    scrollbar-width: thin;
+    scrollbar-color: #222 transparent;
+  }
+
+  .folder-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 22px;
+    cursor: pointer;
+    transition: background 0.15s;
+    position: relative;
+  }
+
+  .folder-item:hover { background: #181818; }
+  .folder-item.active { background: #1e1e1e; }
+  .folder-item.active::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--f-color, #888);
+    border-radius: 0 2px 2px 0;
+  }
+
+  .folder-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 6px var(--f-color, #888);
+  }
+
+  .folder-label {
+    font-size: 14px;
+    color: var(--sidebar-text);
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .folder-count {
+    font-size: 11px;
+    color: #444;
+    padding: 2px 7px;
+    background: #1a1a1a;
+    border-radius: 20px;
+  }
+
+  /* ─── OVERLAY ─── */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition);
+    backdrop-filter: blur(2px);
+  }
+
+  #overlay.visible { opacity: 1; pointer-events: all; }
+
+  /* ─── MAIN ─── */
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ─── TOPBAR ─── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid #ebebeb;
+    background: var(--bg);
+    position: relative;
+    z-index: 10;
+  }
+
+  #menu-btn {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid #e0e0e0;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+
+  #menu-btn:hover { background: #f0f0f0; }
+
+  .menu-line {
+    width: 16px; height: 1.5px;
+    background: var(--text);
+    border-radius: 2px;
+    transition: width 0.2s;
+  }
+
+  #menu-btn:hover .menu-line:nth-child(2) { width: 10px; }
+
+  .topbar-folder-info { flex: 1; overflow: hidden; }
+
+  #folder-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.2;
+  }
+
+  #folder-meta {
+    font-size: 11px;
+    color: var(--subtext);
+    letter-spacing: 0.5px;
+    margin-top: 1px;
+  }
+
+  #customize-btn {
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+    background: transparent;
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--subtext);
+    transition: all 0.2s;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  #customize-btn:hover { background: #f0f0f0; color: var(--text); }
+
+  /* ─── CONTENT AREA ─── */
+  #content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 16px 90px;
+    scrollbar-width: thin;
+    scrollbar-color: #e0e0e0 transparent;
+  }
+
+  /* ─── EMPTY STATE ─── */
+  #empty-state {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 12px;
+    text-align: center;
+    padding: 40px;
+  }
+
+  #empty-state.visible { display: flex; }
+
+  .empty-icon {
+    font-size: 56px;
+    line-height: 1;
+    margin-bottom: 8px;
+    animation: float 3s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  .empty-title {
+    font-family: 'Fraunces', serif;
+    font-size: 26px;
+    font-weight: 300;
+    color: var(--text);
+  }
+
+  .empty-sub {
+    font-size: 13px;
+    color: var(--subtext);
+    max-width: 240px;
+    line-height: 1.6;
+  }
+
+  /* ─── MASONRY GRID ─── */
+  #grid {
+    columns: 2;
+    column-gap: 12px;
+  }
+
+  @media (min-width: 480px) { #grid { columns: 3; } }
+  @media (min-width: 700px) { #grid { columns: 4; } }
+
+  .img-card {
+    break-inside: avoid;
+    margin-bottom: 12px;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--card-bg);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.07), 0 4px 12px rgba(0,0,0,0.04);
+    cursor: pointer;
+    transition: transform 0.22s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.22s;
+    animation: cardIn 0.35s ease forwards;
+    opacity: 0;
+  }
+
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .img-card:hover {
+    transform: translateY(-3px) scale(1.01);
+    box-shadow: 0 8px 28px rgba(0,0,0,0.12);
+  }
+
+  .img-card img {
+    width: 100%;
+    display: block;
+    object-fit: cover;
+  }
+
+  .img-label {
+    padding: 8px 10px 9px;
+    font-size: 12px;
+    color: var(--subtext);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-top: 1px solid #f5f5f5;
+  }
+
+  /* ─── FAB ─── */
+  #fab {
+    position: fixed;
+    bottom: 24px; right: 22px;
+    width: 54px; height: 54px;
+    border-radius: 16px;
+    background: var(--folder-color);
+    border: none;
+    color: #fff;
+    font-size: 26px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+    transition: transform 0.22s cubic-bezier(0.34,1.56,0.64,1), background 0.3s, box-shadow 0.2s;
+    z-index: 50;
+    line-height: 1;
+  }
+
+  #fab:hover { transform: scale(1.1); box-shadow: 0 10px 30px rgba(0,0,0,0.22); }
+  #fab:active { transform: scale(0.95); }
+  #fab.hidden { transform: scale(0) rotate(45deg); pointer-events: none; }
+
+  /* ─── MODAL ─── */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 200;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+    backdrop-filter: blur(4px);
+  }
+
+  .modal-backdrop.open {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  .modal {
+    background: #fff;
+    border-radius: 24px 24px 0 0;
+    padding: 28px 24px 40px;
+    width: 100%;
+    max-width: 480px;
+    transform: translateY(40px);
+    transition: transform 0.3s cubic-bezier(0.77,0,0.18,1);
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .modal-backdrop.open .modal { transform: translateY(0); }
+
+  .modal-pill {
+    width: 36px; height: 4px;
+    background: #e0e0e0;
+    border-radius: 2px;
+    margin: 0 auto 20px;
+  }
+
+  .modal-title {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    font-weight: 300;
+    margin-bottom: 20px;
+    color: #111;
+  }
+
+  .modal label {
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #999;
+    margin-bottom: 7px;
+    margin-top: 16px;
+  }
+
+  .modal input[type="text"], .modal select {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1.5px solid #ebebeb;
+    border-radius: 10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    color: #111;
+    background: #fafafa;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .modal input[type="text"]:focus,
+  .modal select:focus { border-color: #bbb; background: #fff; }
+
+  .color-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+
+  .color-swatch {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 3px solid transparent;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+
+  .color-swatch:hover { transform: scale(1.12); }
+  .color-swatch.selected { border-color: #111; transform: scale(1.05); }
+
+  .color-custom-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .color-custom-row input[type="color"] {
+    width: 42px; height: 38px;
+    border: none; border-radius: 8px;
+    cursor: pointer; padding: 2px;
+    background: #f0f0f0;
+  }
+
+  .color-custom-label { font-size: 12px; color: #999; }
+
+  .font-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .font-opt {
+    padding: 10px 14px;
+    border: 1.5px solid #ebebeb;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .font-opt:hover { background: #f8f8f8; }
+  .font-opt.selected { border-color: #111; background: #fafafa; }
+  .font-opt-name { font-size: 13px; color: #555; }
+  .font-opt-preview { font-size: 16px; color: #111; }
+
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 24px;
+  }
+
+  .btn-cancel {
+    flex: 1;
+    padding: 13px;
+    border: 1.5px solid #ebebeb;
+    border-radius: 12px;
+    background: transparent;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    cursor: pointer;
+    color: #888;
+    transition: background 0.15s;
+  }
+
+  .btn-cancel:hover { background: #f5f5f5; }
+
+  .btn-primary {
+    flex: 2;
+    padding: 13px;
+    border: none;
+    border-radius: 12px;
+    background: #111;
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.15s;
+  }
+
+  .btn-primary:hover { background: #222; }
+  .btn-primary:active { transform: scale(0.98); }
+
+  /* image preview inside modal */
+  #img-preview-wrap {
+    width: 100%;
+    height: 140px;
+    border-radius: 12px;
+    background: #f5f5f5;
+    border: 2px dashed #ddd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    margin-top: 4px;
+    transition: border-color 0.2s;
+  }
+
+  #img-preview-wrap:hover { border-color: #bbb; }
+  #img-preview-wrap img { width: 100%; height: 100%; object-fit: cover; }
+  #img-preview-placeholder { font-size: 13px; color: #bbb; text-align: center; }
+  #img-preview-placeholder span { display: block; font-size: 32px; margin-bottom: 6px; }
+
+  /* lightbox */
+  #lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.9);
+    z-index: 300;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+    padding: 24px;
+  }
+
+  #lightbox.open { opacity: 1; pointer-events: all; }
+
+  #lightbox img {
+    max-width: 100%; max-height: 70vh;
+    border-radius: 12px;
+    object-fit: contain;
+  }
+
+  #lightbox-title {
+    color: #fff;
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-size: 20px;
+    margin-top: 16px;
+    opacity: 0.8;
+  }
+
+  #lightbox-close {
+    position: absolute;
+    top: 20px; right: 20px;
+    background: rgba(255,255,255,0.12);
+    border: none; border-radius: 50%;
+    width: 40px; height: 40px;
+    color: #fff; font-size: 20px;
+    cursor: pointer; display: flex;
+    align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+
+  #lightbox-close:hover { background: rgba(255,255,255,0.22); }
+
+  /* toast */
+  #toast {
+    position: fixed;
+    bottom: 90px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #111;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 30px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 500;
+    white-space: nowrap;
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* swipe hint */
+  #swipe-hint {
+    position: fixed;
+    left: 0; top: 50%;
+    transform: translateY(-50%);
+    background: rgba(0,0,0,0.04);
+    border-radius: 0 20px 20px 0;
+    padding: 16px 10px 16px 6px;
+    z-index: 5;
+    transition: opacity 0.5s;
+  }
+
+  #swipe-hint svg { display: block; opacity: 0.3; }
+
+  /* No folder selected */
+  #no-folder-state {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 10px;
+    text-align: center;
+    padding: 40px;
+  }
+
+  #no-folder-state.visible { display: flex; }
+  .no-folder-icon { font-size: 48px; margin-bottom: 8px; opacity: 0.4; }
+  .no-folder-title { font-size: 15px; color: #999; font-weight: 400; }
+  /* ─── STYLE TABS ─── */
+  .style-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .style-tab {
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1.5px solid #e8e8e8;
+    background: transparent;
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    color: #999;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .style-tab:hover { border-color: #ccc; color: #555; }
+  .style-tab.active { background: #111; border-color: #111; color: #fff; }
+
+  /* ─── LIVE PREVIEW ─── */
+  #style-preview {
+    margin: 0 0 18px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1.5px solid #ebebeb;
+    position: relative;
+  }
+
+  #preview-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: #f8f7f4;
+    border-bottom: 1px solid #ebebeb;
+    transition: background 0.25s;
+  }
+
+  #preview-folder-name {
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 800;
+    color: #1a1a1a;
+    letter-spacing: 1px;
+  }
+
+  #preview-style-btn {
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1.5px solid #e0e0e0;
+    font-size: 11px;
+    color: #888;
+    background: #fff;
+    transition: background 0.25s, color 0.25s, border-color 0.25s;
+  }
+
+  #preview-canvas {
+    padding: 12px;
+    background: #f8f7f4;
+    display: flex;
+    gap: 10px;
+    transition: background 0.25s;
+  }
+
+  #preview-card {
+    width: 100px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    transition: background 0.25s;
+  }
+
+  #preview-img-block {
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    background: #e8e8e8;
+  }
+
+  #preview-label {
+    padding: 5px 8px 6px;
+    font-size: 11px;
+    font-family: 'Syne', sans-serif;
+    color: #888;
+    border-top: 1px solid rgba(0,0,0,0.06);
+    transition: color 0.25s, font-family 0.25s, background 0.25s;
+  }
+
+  #preview-fab-wrap {
+    position: absolute;
+    bottom: 10px; right: 10px;
+  }
+
+  #preview-fab {
+    width: 32px; height: 32px;
+    border-radius: 9px;
+    background: #6A8CAF;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 300;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.18);
+    transition: background 0.25s;
+  }
+
+  /* ─── HSV PICKER ─── */
+  #hsv-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 6px;
+    padding: 4px 0;
+  }
+
+  #hsv-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  #hsv-swatch {
+    width: 44px; height: 44px;
+    border-radius: 12px;
+    background: #FF0000;
+    border: 1.5px solid rgba(0,0,0,0.08);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.12);
+    flex-shrink: 0;
+    transition: background 0.1s;
+  }
+
+  #hsv-hex-val {
+    font-family: 'Space Mono', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    color: #111;
+    letter-spacing: 1px;
+  }
+
+  .hsv-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .hsv-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: #aaa;
+    width: 14px;
+    flex-shrink: 0;
+    text-align: center;
+  }
+
+  .hsv-track-wrap { flex: 1; padding: 10px 0; }
+
+  .hsv-track {
+    position: relative;
+    height: 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .hsv-thumb {
+    position: absolute;
+    top: 50%;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2.5px solid #fff;
+    box-shadow: 0 0 0 1.5px rgba(0,0,0,0.25), 0 2px 6px rgba(0,0,0,0.25);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    transition: left 0.05s;
+    will-change: left;
+  }
+
+  .hsv-val-display {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: #aaa;
+    width: 32px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  #quick-swatches {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .q-swatch {
+    width: 26px; height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: transform 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+
+  .q-swatch:hover { transform: scale(1.15); }
+  .q-swatch.selected { border-color: #111; transform: scale(1.08); }
+
+  #hsv-picker-folder {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 4px;
+  }
+
+  #hsv-preview-row-f {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  #hsv-swatch-f {
+    width: 44px; height: 44px;
+    border-radius: 12px;
+    background: #FF0000;
+    border: 1.5px solid rgba(0,0,0,0.08);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.12);
+    flex-shrink: 0;
+    transition: background 0.1s;
+  }
+
+  #hsv-hex-val-f {
+    font-family: 'Space Mono', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    color: #111;
+    letter-spacing: 1px;
+  }
+
+  #quick-swatches-folder {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* ─── DELETE UI ─── */
+  .folder-delete-btn {
+    background: none;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    opacity: 0;
+    padding: 4px;
+    border-radius: 6px;
+    transition: opacity 0.15s, background 0.15s;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
+  .folder-item:hover .folder-delete-btn { opacity: 0.5; }
+  .folder-delete-btn:hover { opacity: 1 !important; background: rgba(255,60,60,0.15); }
+
+  .img-card-inner {
+    position: relative;
+  }
+
+  .img-delete-btn {
+    position: absolute;
+    top: 6px; right: 6px;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.55);
+    border: none;
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.15s, transform 0.15s;
+    backdrop-filter: blur(4px);
+    line-height: 1;
+  }
+
+  .img-card:hover .img-delete-btn { opacity: 1; }
+  .img-delete-btn:hover { transform: scale(1.1); background: rgba(220,38,38,0.85); }
+
+  #delete-icon { font-size: 36px; text-align: center; margin-bottom: 10px; }
+  #delete-sub  { font-size: 13px; color: #aaa; text-align: center; }
+
+  .btn-danger {
+    flex: 2;
+    padding: 13px;
+    border: none;
+    border-radius: 12px;
+    background: #dc2626;
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.15s;
+  }
+
+  .btn-danger:hover  { background: #b91c1c; }
+  .btn-danger:active { transform: scale(0.98); }
+
+  /* on mobile, show delete btn always (no hover) */
+  @media (hover: none) {
+    .img-delete-btn      { opacity: 1; }
+    .folder-delete-btn   { opacity: 0.4; }
+  }
+
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-logo">Vault</div>
+      <div class="sidebar-sub">Personal Gallery</div>
+    </div>
+    <button id="btn-new-folder"><span class="plus">+</span> New Folder</button>
+    <div class="folder-list" id="folder-list"></div>
+  </aside>
+
+  <!-- OVERLAY -->
+  <div id="overlay"></div>
+
+  <!-- MAIN -->
+  <div id="main">
+    <div id="topbar">
+      <button id="menu-btn" aria-label="Menu">
+        <div class="menu-line"></div>
+        <div class="menu-line"></div>
+        <div class="menu-line"></div>
+      </button>
+      <div class="topbar-folder-info">
+        <div id="folder-title">Select a folder</div>
+        <div id="folder-meta">0 items</div>
+      </div>
+      <button id="customize-btn">✦ Style</button>
+    </div>
+
+    <div id="content">
+      <div id="empty-state">
+        <div class="empty-icon">🚀</div>
+        <div class="empty-title">New user, add something</div>
+        <div class="empty-sub">Create a folder and start filling it with what you love.</div>
+      </div>
+      <div id="no-folder-state">
+        <div class="no-folder-icon">←</div>
+        <div class="no-folder-title">Swipe from left or tap ☰ to pick a folder</div>
+      </div>
+      <div id="grid"></div>
+    </div>
+  </div>
+
+  <!-- FAB -->
+  <button id="fab" class="hidden" aria-label="Add image">+</button>
+
+  <!-- swipe hint -->
+  <div id="swipe-hint">
+    <svg width="12" height="20" viewBox="0 0 12 20">
+      <path d="M2 10 L10 10 M6 4 L2 10 L6 16" stroke="#000" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </svg>
+  </div>
+</div>
+
+<!-- MODAL: New Folder -->
+<div class="modal-backdrop" id="modal-folder">
+  <div class="modal">
+    <div class="modal-pill"></div>
+    <div class="modal-title">New Folder</div>
+    <label>Folder Name</label>
+    <input type="text" id="input-folder-name" placeholder="e.g. Sky, Plants…" maxlength="30" />
+    <label>Folder Color</label>
+    <div id="hsv-picker-folder">
+      <div id="hsv-preview-row-f">
+        <div id="hsv-swatch-f"></div>
+        <div id="hsv-hex-val-f">#FF0000</div>
+      </div>
+      <div class="hsv-row">
+        <span class="hsv-label">H</span>
+        <div class="hsv-track-wrap"><div id="track-hue-f" class="hsv-track"><div class="hsv-thumb" id="thumb-hue-f"></div></div></div>
+        <span class="hsv-val-display" id="val-hue-f">0°</span>
+      </div>
+      <div class="hsv-row">
+        <span class="hsv-label">S</span>
+        <div class="hsv-track-wrap"><div id="track-sat-f" class="hsv-track"><div class="hsv-thumb" id="thumb-sat-f"></div></div></div>
+        <span class="hsv-val-display" id="val-sat-f">100%</span>
+      </div>
+      <div class="hsv-row">
+        <span class="hsv-label">V</span>
+        <div class="hsv-track-wrap"><div id="track-val-f" class="hsv-track"><div class="hsv-thumb" id="thumb-val-f"></div></div></div>
+        <span class="hsv-val-display" id="val-val-f">100%</span>
+      </div>
+      <div id="quick-swatches-folder"></div>
+    </div>
+    <label>Font Style</label>
+    <div class="font-options" id="font-options-new"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="cancel-folder">Cancel</button>
+      <button class="btn-primary" id="confirm-folder">Create Folder</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Add Image -->
+<div class="modal-backdrop" id="modal-image">
+  <div class="modal">
+    <div class="modal-pill"></div>
+    <div class="modal-title">Add to Folder</div>
+    <label>Image</label>
+    <div id="img-preview-wrap">
+      <div id="img-preview-placeholder">
+        <span>🖼</span>Tap to select image
+      </div>
+    </div>
+    <input type="file" id="file-input" accept="image/*" style="display:none" />
+    <label>Title / Name</label>
+    <input type="text" id="input-img-name" placeholder="e.g. Sky Sunset 🌇" maxlength="40" />
+    <div class="modal-actions">
+      <button class="btn-cancel" id="cancel-image">Cancel</button>
+      <button class="btn-primary" id="confirm-image">Add Image</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Customize Folder -->
+<div class="modal-backdrop" id="modal-customize">
+  <div class="modal">
+    <div class="modal-pill"></div>
+    <div class="modal-title">Style this Folder</div>
+
+    <!-- TAB BAR -->
+    <div class="style-tabs">
+      <button class="style-tab active" data-tab="header">Header</button>
+      <button class="style-tab" data-tab="bg">Background</button>
+      <button class="style-tab" data-tab="card">Card</button>
+      <button class="style-tab" data-tab="label">Label</button>
+      <button class="style-tab" data-tab="stylebtn">Style Btn</button>
+      <button class="style-tab" data-tab="fab">+ Button</button>
+    </div>
+
+    <!-- LIVE MINI PREVIEW -->
+    <div id="style-preview">
+      <div id="preview-topbar">
+        <span id="preview-folder-name">SKY</span>
+        <span id="preview-style-btn">✦ Style</span>
+      </div>
+      <div id="preview-canvas">
+        <div id="preview-card">
+          <div id="preview-img-block">🖼</div>
+          <div id="preview-label">Image Title</div>
+        </div>
+      </div>
+      <div id="preview-fab-wrap"><div id="preview-fab">+</div></div>
+    </div>
+
+    <!-- HSV PICKER -->
+    <div id="hsv-picker">
+      <div id="hsv-preview-row">
+        <div id="hsv-swatch"></div>
+        <div id="hsv-hex-val">#FF0000</div>
+      </div>
+
+      <div class="hsv-row">
+        <span class="hsv-label">H</span>
+        <div class="hsv-track-wrap">
+          <div id="track-hue" class="hsv-track">
+            <div class="hsv-thumb" id="thumb-hue"></div>
+          </div>
+        </div>
+        <span class="hsv-val-display" id="val-hue">0°</span>
+      </div>
+
+      <div class="hsv-row">
+        <span class="hsv-label">S</span>
+        <div class="hsv-track-wrap">
+          <div id="track-sat" class="hsv-track">
+            <div class="hsv-thumb" id="thumb-sat"></div>
+          </div>
+        </div>
+        <span class="hsv-val-display" id="val-sat">100%</span>
+      </div>
+
+      <div class="hsv-row">
+        <span class="hsv-label">V</span>
+        <div class="hsv-track-wrap">
+          <div id="track-val" class="hsv-track">
+            <div class="hsv-thumb" id="thumb-val"></div>
+          </div>
+        </div>
+        <span class="hsv-val-display" id="val-val">100%</span>
+      </div>
+
+      <div id="quick-swatches"></div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-cancel" id="cancel-customize">Cancel</button>
+      <button class="btn-primary" id="confirm-customize">Apply Style</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Delete Confirm -->
+<div class="modal-backdrop" id="modal-delete">
+  <div class="modal" style="padding-bottom:28px">
+    <div class="modal-pill"></div>
+    <div id="delete-icon">🗑️</div>
+    <div class="modal-title" id="delete-msg" style="margin-bottom:6px;font-size:18px">Delete?</div>
+    <div id="delete-sub">This can't be undone.</div>
+    <div class="modal-actions" style="margin-top:20px">
+      <button class="btn-cancel" id="cancel-delete">Cancel</button>
+      <button class="btn-danger" id="confirm-delete">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox">
+  <button id="lightbox-close">✕</button>
+  <img id="lightbox-img" src="" alt="" />
+  <div id="lightbox-title"></div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────────────────────
+const state = {
+  folders: [],
+  activeFolderIdx: null,
+};
+
+const COLORS = [
+  '#E07A5F','#F2CC8F','#81B29A','#3D405B','#F4A261',
+  '#6A8CAF','#C77DFF','#52B788','#E63946','#457B9D',
+  '#B5838D','#6D6875','#A8C686','#FF6B6B','#4ECDC4',
+];
+
+const FONTS = [
+  { name: 'Modern Sans',   value: "'Syne', sans-serif",             preview: 'Aa' },
+  { name: 'Editorial',     value: "'DM Serif Display', serif",       preview: 'Aa' },
+  { name: 'Storybook',     value: "'Fraunces', serif",               preview: 'Aa' },
+  { name: 'Typewriter',    value: "'Space Mono', monospace",         preview: 'Aa' },
+  { name: 'Classic',       value: "'Libre Baskerville', serif",      preview: 'Aa' },
+];
+
+let selectedColor = COLORS[5];
+let selectedFont  = FONTS[0].value;
+let selectedColorEdit = COLORS[5];
+let selectedFontEdit  = FONTS[0].value;
+let selectedCardBg    = '#ffffff';
+let selectedLabelColor = '#888888';
+let pendingImageData  = null;
+
+// ─── RENDER FUNCTIONS ────────────────────────────────────────────────────────
+
+function renderFolders() {
+  const list = document.getElementById('folder-list');
+  list.innerHTML = '';
+  state.folders.forEach((f, i) => {
+    const item = document.createElement('div');
+    item.className = 'folder-item' + (state.activeFolderIdx === i ? ' active' : '');
+    item.style.setProperty('--f-color', f.color);
+    item.innerHTML = `
+      <div class="folder-dot" style="background:${f.color};--f-color:${f.color}"></div>
+      <span class="folder-label" style="font-family:${f.font}">${f.name}</span>
+      <span class="folder-count">${f.images.length}</span>
+      <button class="folder-delete-btn" title="Delete folder">🗑</button>
+    `;
+    // select folder (ignore clicks on delete btn)
+    item.addEventListener('click', e => {
+      if (e.target.closest('.folder-delete-btn')) return;
+      state.activeFolderIdx = i;
+      closeSidebar();
+      renderFolders();
+      renderContent();
+    });
+    // delete folder
+    item.querySelector('.folder-delete-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      showDeleteConfirm(
+        `Delete folder "${f.name}"? (${f.images.length} image${f.images.length !== 1 ? 's' : ''})`,
+        () => {
+          state.folders.splice(i, 1);
+          if (state.activeFolderIdx === i) state.activeFolderIdx = state.folders.length ? 0 : null;
+          else if (state.activeFolderIdx > i) state.activeFolderIdx--;
+          renderFolders();
+          renderContent();
+          toast(`Folder "${f.name}" deleted`);
+        }
+      );
+    });
+    list.appendChild(item);
+  });
+}
+
+function renderContent() {
+  const grid       = document.getElementById('grid');
+  const emptyState = document.getElementById('empty-state');
+  const noFolder   = document.getElementById('no-folder-state');
+  const fab        = document.getElementById('fab');
+  const titleEl    = document.getElementById('folder-title');
+  const metaEl     = document.getElementById('folder-meta');
+
+  grid.innerHTML = '';
+  emptyState.classList.remove('visible');
+  noFolder.classList.remove('visible');
+
+  if (state.folders.length === 0) {
+    emptyState.classList.add('visible');
+    fab.classList.add('hidden');
+    titleEl.textContent = 'Vault';
+    metaEl.textContent  = 'No folders yet';
+    document.documentElement.style.setProperty('--folder-color', '#1a1a1a');
+    document.getElementById('customize-btn').style.display = 'none';
+    document.getElementById('topbar').style.background = '';
+    document.getElementById('content').style.background = '';
+    return;
+  }
+
+  if (state.activeFolderIdx === null) {
+    noFolder.classList.add('visible');
+    fab.classList.add('hidden');
+    titleEl.textContent = 'Vault';
+    metaEl.textContent  = `${state.folders.length} folder${state.folders.length !== 1 ? 's' : ''}`;
+    document.getElementById('customize-btn').style.display = 'none';
+    document.getElementById('topbar').style.background = '';
+    document.getElementById('content').style.background = '';
+    return;
+  }
+
+  const folder = state.folders[state.activeFolderIdx];
+  document.documentElement.style.setProperty('--folder-color', folder.color);
+  document.getElementById('customize-btn').style.display = '';
+
+  // apply folder-specific UI colors
+  const topbar = document.getElementById('topbar');
+  const content = document.getElementById('content');
+  topbar.style.background    = folder.headerBg   || '#f8f7f4';
+  topbar.style.borderColor   = folder.headerBg   ? 'transparent' : '#ebebeb';
+  content.style.background   = folder.pageBg     || '#f8f7f4';
+  const custBtn = document.getElementById('customize-btn');
+  custBtn.style.background   = folder.styleBtnBg || 'transparent';
+  custBtn.style.color        = folder.styleBtnColor || '#888';
+  custBtn.style.borderColor  = folder.styleBtnBg ? folder.styleBtnBg : '#e0e0e0';
+
+  titleEl.textContent = folder.name;
+  titleEl.style.fontFamily = folder.font;
+  metaEl.textContent = `${folder.images.length} image${folder.images.length !== 1 ? 's' : ''}`;
+
+  fab.classList.remove('hidden');
+  fab.style.background = folder.fabBg || folder.color;
+
+  if (folder.images.length === 0) {
+    emptyState.classList.add('visible');
+    emptyState.querySelector('.empty-title').textContent = 'Folder is empty';
+    emptyState.querySelector('.empty-sub').textContent = 'Tap + to add your first image here.';
+    emptyState.querySelector('.empty-icon').textContent = '📂';
+    return;
+  }
+
+  emptyState.querySelector('.empty-title').textContent = 'New user, add something';
+  emptyState.querySelector('.empty-sub').textContent = 'Create a folder and start filling it with what you love.';
+  emptyState.querySelector('.empty-icon').textContent = '🚀';
+
+  folder.images.forEach((img, idx) => {
+    const card = document.createElement('div');
+    card.className = 'img-card';
+    card.style.animationDelay = `${idx * 40}ms`;
+    card.style.fontFamily = folder.font;
+    card.style.background = folder.cardBg || '#ffffff';
+    card.innerHTML = `
+      <div class="img-card-inner">
+        <img src="${img.src}" alt="${img.name}" loading="lazy" />
+        <button class="img-delete-btn" title="Delete">✕</button>
+      </div>
+      <div class="img-label" style="color:${folder.labelColor || '#888888'};font-family:${folder.font}">${img.name}</div>
+    `;
+
+    // tap → lightbox
+    card.querySelector('img').addEventListener('click', () => openLightbox(img));
+
+    // delete button
+    card.querySelector('.img-delete-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      showDeleteConfirm(
+        `Delete "${img.name}"?`,
+        () => {
+          state.folders[state.activeFolderIdx].images.splice(idx, 1);
+          renderFolders();
+          renderContent();
+          toast('Image deleted');
+        }
+      );
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+// ─── FOLDER CREATION ────────────────────────────────────────────────────────
+
+function createFolder(name, color, font) {
+  state.folders.push({ name, color, font, cardBg: '#ffffff', labelColor: '#888888', images: [] });
+  if (state.activeFolderIdx === null) state.activeFolderIdx = 0;
+  renderFolders();
+  renderContent();
+  toast(`Folder "${name}" created ✦`);
+}
+
+// ─── ADD IMAGE ───────────────────────────────────────────────────────────────
+
+function addImage(src, name) {
+  if (state.activeFolderIdx === null) return;
+  state.folders[state.activeFolderIdx].images.push({ src, name });
+  renderFolders();
+  renderContent();
+  toast(`Added "${name}" 🖼`);
+}
+
+// ─── CUSTOMIZATION ───────────────────────────────────────────────────────────
+
+function changeFolderColor(color) {
+  if (state.activeFolderIdx === null) return;
+  state.folders[state.activeFolderIdx].color = color;
+}
+
+function changeFont(font) {
+  if (state.activeFolderIdx === null) return;
+  state.folders[state.activeFolderIdx].font = font;
+}
+
+// ─── SIDEBAR ─────────────────────────────────────────────────────────────────
+
+function openSidebar()  { snapSidebar(true); }
+function closeSidebar() { snapSidebar(false); }
+
+document.getElementById('menu-btn').addEventListener('click', openSidebar);
+document.getElementById('overlay').addEventListener('click', closeSidebar);
+
+// ─── DRAG / SWIPE GESTURES (touch + mouse) ───────────────────────────────────
+
+const SIDEBAR_W = 280;
+const sidebar   = document.getElementById('sidebar');
+const overlay   = document.getElementById('overlay');
+
+let dragStartX = 0, dragStartY = 0;
+let dragCurrent = 0;
+let isDragging  = false;
+let dragAxis    = null; // 'h' | 'v' | null
+let sidebarWasOpen = false;
+
+function getSidebarX() {
+  // current visual X of sidebar (0 = fully open, -SIDEBAR_W = fully closed)
+  const mat = new DOMMatrix(getComputedStyle(sidebar).transform);
+  return mat.m41; // translateX value
+}
+
+function setSidebarPos(x) {
+  // x: 0 (open) to -SIDEBAR_W (closed)
+  x = Math.max(-SIDEBAR_W, Math.min(0, x));
+  sidebar.style.transition = 'none';
+  sidebar.style.transform  = `translateX(${x}px)`;
+  const progress = (x + SIDEBAR_W) / SIDEBAR_W; // 0–1
+  overlay.style.transition = 'none';
+  overlay.style.opacity    = progress * 0.45;
+  overlay.style.pointerEvents = progress > 0.05 ? 'all' : 'none';
+}
+
+function snapSidebar(open) {
+  sidebar.style.transition = '';
+  overlay.style.transition = '';
+  if (open) {
+    sidebar.classList.add('open');
+    overlay.classList.add('visible');
+    document.getElementById('swipe-hint').style.opacity = '0';
+  } else {
+    sidebar.classList.remove('open');
+    overlay.classList.remove('visible');
+  }
+  // clear inline styles so CSS classes take over
+  sidebar.style.transform = '';
+  overlay.style.opacity   = '';
+  overlay.style.pointerEvents = '';
+}
+
+function dragStart(clientX, clientY) {
+  sidebarWasOpen = sidebar.classList.contains('open');
+  // only start drag if: sidebar open OR touch starts near left edge
+  if (!sidebarWasOpen && clientX > 60) return;
+  dragStartX  = clientX;
+  dragStartY  = clientY;
+  dragCurrent = sidebarWasOpen ? 0 : -SIDEBAR_W;
+  isDragging  = true;
+  dragAxis    = null;
+}
+
+function dragMove(clientX, clientY) {
+  if (!isDragging) return;
+  const dx = clientX - dragStartX;
+  const dy = clientY - dragStartY;
+
+  // lock axis after 6px of movement
+  if (!dragAxis) {
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    dragAxis = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
+  }
+  if (dragAxis !== 'h') return;
+
+  const baseX = sidebarWasOpen ? 0 : -SIDEBAR_W;
+  setSidebarPos(baseX + dx);
+}
+
+function dragEnd(clientX) {
+  if (!isDragging) return;
+  isDragging = false;
+  dragAxis   = null;
+
+  const dx = clientX - dragStartX;
+  const threshold = SIDEBAR_W * 0.35; // 35% of sidebar width
+
+  if (sidebarWasOpen) {
+    snapSidebar(dx > -threshold); // swipe left enough → close
+  } else {
+    snapSidebar(dx > threshold);  // swipe right enough → open
+  }
+}
+
+// ── Touch events ──
+document.addEventListener('touchstart', e => {
+  dragStart(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+
+document.addEventListener('touchmove', e => {
+  if (!isDragging || dragAxis === 'v') return;
+  dragMove(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+
+document.addEventListener('touchend', e => {
+  dragEnd(e.changedTouches[0].clientX);
+}, { passive: true });
+
+// ── Mouse events (for desktop/preview drag) ──
+document.addEventListener('mousedown', e => {
+  dragStart(e.clientX, e.clientY);
+});
+
+document.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  dragMove(e.clientX, e.clientY);
+});
+
+document.addEventListener('mouseup', e => {
+  dragEnd(e.clientX);
+});
+
+// ─── MODALS ───────────────────────────────────────────────────────────────────
+
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+// close modal on backdrop click
+document.querySelectorAll('.modal-backdrop').forEach(b => {
+  b.addEventListener('click', e => {
+    if (e.target === b) b.classList.remove('open');
+  });
+});
+
+// ─── COLOR SWATCHES BUILDER ───────────────────────────────────────────────────
+
+function buildSwatches(containerId, onSelect, initialColor) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  let active = initialColor;
+  COLORS.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'color-swatch' + (c === active ? ' selected' : '');
+    s.style.background = c;
+    s.addEventListener('click', () => {
+      container.querySelectorAll('.color-swatch').forEach(x => x.classList.remove('selected'));
+      s.classList.add('selected');
+      active = c;
+      onSelect(c);
+    });
+    container.appendChild(s);
+  });
+}
+
+function buildSwatchSet(containerId, palette, initialColor, onSelect) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  palette.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'color-swatch' + (c === initialColor ? ' selected' : '');
+    s.style.background = c;
+    // border for white/light swatches so they're visible
+    if (c === '#ffffff' || c === '#f8f7f4' || c === '#fdf6ec' || c === '#f0f0ff' || c === '#fff8f0') {
+      s.style.border = '1.5px solid #ddd';
+    }
+    s.addEventListener('click', () => {
+      container.querySelectorAll('.color-swatch').forEach(x => x.classList.remove('selected'));
+      s.classList.add('selected');
+      onSelect(c);
+    });
+    container.appendChild(s);
+  });
+}
+
+function buildFontOptions(containerId, onSelect, initialFont) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  FONTS.forEach(f => {
+    const opt = document.createElement('div');
+    opt.className = 'font-opt' + (f.value === initialFont ? ' selected' : '');
+    opt.innerHTML = `
+      <span class="font-opt-name">${f.name}</span>
+      <span class="font-opt-preview" style="font-family:${f.value}">${f.preview} ${f.name}</span>
+    `;
+    opt.addEventListener('click', () => {
+      container.querySelectorAll('.font-opt').forEach(x => x.classList.remove('selected'));
+      opt.classList.add('selected');
+      onSelect(f.value);
+    });
+    container.appendChild(f.value === initialFont
+      ? (opt.classList.add('selected'), opt)
+      : opt);
+    container.appendChild(opt);
+  });
+  // deduplicate
+  const opts = container.querySelectorAll('.font-opt');
+  [...opts].forEach((o, i) => { if (i % 2 !== 0) o.remove(); });
+}
+
+// ─── NEW FOLDER MODAL ─────────────────────────────────────────────────────────
+
+// Separate HSV state for folder creation picker
+let hsvF = { h: 0, s: 100, v: 100 };
+let folderSlidersBound = false;
+
+function updateHsvFolderUI() {
+  const { h, s, v } = hsvF;
+  const hex = hsvToHex(h, s, v);
+
+  document.getElementById('hsv-swatch-f').style.background  = hex;
+  document.getElementById('hsv-hex-val-f').textContent       = hex.toUpperCase();
+  document.getElementById('thumb-hue-f').style.left          = (h / 360 * 100) + '%';
+  document.getElementById('thumb-sat-f').style.left          = s + '%';
+  document.getElementById('thumb-val-f').style.left          = v + '%';
+  document.getElementById('val-hue-f').textContent           = Math.round(h) + '°';
+  document.getElementById('val-sat-f').textContent           = Math.round(s) + '%';
+  document.getElementById('val-val-f').textContent           = Math.round(v) + '%';
+  document.getElementById('thumb-hue-f').style.background    = hsvToHex(h, 100, 100);
+  document.getElementById('thumb-sat-f').style.background    = hex;
+  document.getElementById('thumb-val-f').style.background    = hex;
+
+  const hueStops = [0,60,120,180,240,300,360].map(hh => hsvToHex(hh,s,v)).join(', ');
+  document.getElementById('track-hue-f').style.background =
+    `linear-gradient(to right, ${hueStops})`;
+  document.getElementById('track-sat-f').style.background =
+    `linear-gradient(to right, ${hsvToHex(h,0,v)}, ${hsvToHex(h,100,v)})`;
+  document.getElementById('track-val-f').style.background =
+    `linear-gradient(to right, #000000, ${hsvToHex(h,s,100)})`;
+
+  selectedColor = hex;
+  // sync quick swatch selection
+  document.querySelectorAll('#quick-swatches-folder .q-swatch').forEach(s =>
+    s.classList.toggle('selected', s.dataset.color.toLowerCase() === hex.toLowerCase()));
+}
+
+function initFolderSliders() {
+  if (folderSlidersBound) return;
+  folderSlidersBound = true;
+  makeSliderDraggable('track-hue-f', v => { hsvF.h = Math.round(v*360); updateHsvFolderUI(); });
+  makeSliderDraggable('track-sat-f', v => { hsvF.s = Math.round(v*100); updateHsvFolderUI(); });
+  makeSliderDraggable('track-val-f', v => { hsvF.v = Math.round(v*100); updateHsvFolderUI(); });
+}
+
+function buildFolderQuickSwatches() {
+  const el = document.getElementById('quick-swatches-folder');
+  el.innerHTML = '';
+  QUICK_COLORS.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'q-swatch';
+    s.dataset.color = c;
+    s.style.background = c;
+    if (c === '#ffffff' || c === '#f8f7f4') s.style.outline = '1.5px solid #ddd';
+    s.addEventListener('click', () => {
+      const [h, s2, v] = hexToHsv(c);
+      hsvF.h = h; hsvF.s = s2; hsvF.v = v;
+      updateHsvFolderUI();
+    });
+    el.appendChild(s);
+  });
+}
+
+document.getElementById('btn-new-folder').addEventListener('click', () => {
+  hsvF = { h: 0, s: 100, v: 100 };
+  selectedFont = FONTS[0].value;
+  document.getElementById('input-folder-name').value = '';
+  buildFolderQuickSwatches();
+  buildFontOptions('font-options-new', f => { selectedFont = f; }, selectedFont);
+  closeSidebar();
+  openModal('modal-folder');
+  requestAnimationFrame(() => {
+    initFolderSliders();
+    updateHsvFolderUI();
+  });
+});
+
+document.getElementById('cancel-folder').addEventListener('click', () => closeModal('modal-folder'));
+
+document.getElementById('confirm-folder').addEventListener('click', () => {
+  const name = document.getElementById('input-folder-name').value.trim();
+  if (!name) { toast('Please enter a folder name'); return; }
+  createFolder(name, selectedColor, selectedFont);
+  closeModal('modal-folder');
+});
+
+document.getElementById('input-folder-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('confirm-folder').click();
+});
+
+// ─── ADD IMAGE MODAL ──────────────────────────────────────────────────────────
+
+document.getElementById('fab').addEventListener('click', () => {
+  pendingImageData = null;
+  document.getElementById('input-img-name').value = '';
+  document.getElementById('img-preview-wrap').innerHTML = `
+    <div id="img-preview-placeholder">
+      <span>🖼</span>Tap to select image
+    </div>`;
+  openModal('modal-image');
+});
+
+document.getElementById('img-preview-wrap').addEventListener('click', () => {
+  document.getElementById('file-input').click();
+});
+
+document.getElementById('file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    pendingImageData = ev.target.result;
+    document.getElementById('img-preview-wrap').innerHTML =
+      `<img src="${pendingImageData}" alt="preview" />`;
+    if (!document.getElementById('input-img-name').value.trim()) {
+      document.getElementById('input-img-name').value = file.name.replace(/\.[^.]+$/, '');
+    }
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+
+document.getElementById('cancel-image').addEventListener('click', () => closeModal('modal-image'));
+
+document.getElementById('confirm-image').addEventListener('click', () => {
+  if (!pendingImageData) { toast('Please select an image first'); return; }
+  const name = document.getElementById('input-img-name').value.trim() || 'Untitled';
+  addImage(pendingImageData, name);
+  closeModal('modal-image');
+});
+
+// ─── CUSTOMIZE MODAL ──────────────────────────────────────────────────────────
+
+const TAB_CONFIG = {
+  header:   { key: 'headerBg',   label: 'Header Background' },
+  bg:       { key: 'pageBg',     label: 'Page Background'   },
+  card:     { key: 'cardBg',     label: 'Card Background'   },
+  label:    { key: 'labelColor', label: 'Label Text Color'  },
+  stylebtn: { key: 'styleBtnBg', label: 'Style Button Color'},
+  fab:      { key: 'fabBg',      label: '+ Button Color'    },
+};
+
+const QUICK_COLORS = [
+  '#FF0000','#FF6B00','#FFD600','#00C853','#00B4D8',
+  '#5B5FEF','#C77DFF','#FF69B4','#ffffff','#f8f7f4',
+  '#1a1a1a','#111827','#888888','#81B29A','#E07A5F',
+];
+
+const DEFAULTS = {
+  headerBg:'#f8f7f4', pageBg:'#f8f7f4', cardBg:'#ffffff',
+  labelColor:'#888888', styleBtnBg:'#ffffff', fabBg:'#FF0000',
+};
+
+let activeStyleTab = 'header';
+let draftStyle     = {};
+// HSV state — H:0 (red), S:100, V:100 by default
+let hsv = { h: 0, s: 100, v: 100 };
+
+// ── HSV ↔ HEX helpers ────────────────────────────────────────────────────────
+function hsvToHex(h, s, v) {
+  s /= 100; v /= 100;
+  const f = (n) => {
+    const k = (n + h / 60) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  const r = Math.round(f(5) * 255);
+  const g = Math.round(f(3) * 255);
+  const b = Math.round(f(1) * 255);
+  return '#' + [r, g, b].map(x => x.toString(16).padStart(2,'0')).join('');
+}
+
+function hexToHsv(hex) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return [0, 100, 100];
+  let r = parseInt(hex.slice(1,3),16)/255;
+  let g = parseInt(hex.slice(3,5),16)/255;
+  let b = parseInt(hex.slice(5,7),16)/255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b), d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    switch(max) {
+      case r: h = 60 * (((g-b)/d) % 6); break;
+      case g: h = 60 * ((b-r)/d + 2);   break;
+      case b: h = 60 * ((r-g)/d + 4);   break;
+    }
+    if (h < 0) h += 360;
+  }
+  return [Math.round(h), max === 0 ? 0 : Math.round(d/max*100), Math.round(max*100)];
+}
+
+// ── Slider track gradient helpers ────────────────────────────────────────────
+function updateSliderGradients() {
+  const { h, s, v } = hsv;
+  // Hue track: full rainbow at current S & V
+  const hueStops = [0,60,120,180,240,300,360]
+    .map(hh => hsvToHex(hh, s, v)).join(', ');
+  document.getElementById('track-hue').style.background =
+    `linear-gradient(to right, ${hueStops})`;
+
+  // Sat track: grey → full-color at current H & V
+  document.getElementById('track-sat').style.background =
+    `linear-gradient(to right, ${hsvToHex(h,0,v)}, ${hsvToHex(h,100,v)})`;
+
+  // Val track: black → full color at current H & S
+  document.getElementById('track-val').style.background =
+    `linear-gradient(to right, #000000, ${hsvToHex(h,s,100)})`;
+}
+
+function updateThumbPositions() {
+  const { h, s, v } = hsv;
+  document.getElementById('thumb-hue').style.left = (h / 360 * 100) + '%';
+  document.getElementById('thumb-sat').style.left = s + '%';
+  document.getElementById('thumb-val').style.left = v + '%';
+  document.getElementById('val-hue').textContent  = Math.round(h) + '°';
+  document.getElementById('val-sat').textContent  = Math.round(s) + '%';
+  document.getElementById('val-val').textContent  = Math.round(v) + '%';
+}
+
+function updateHsvUI() {
+  updateSliderGradients();
+  updateThumbPositions();
+  const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
+  document.getElementById('hsv-swatch').style.background = hex;
+  document.getElementById('hsv-hex-val').textContent = hex.toUpperCase();
+  // thumb color = current color for visual feedback
+  document.getElementById('thumb-hue').style.background = hsvToHex(hsv.h, 100, 100);
+  document.getElementById('thumb-sat').style.background = hex;
+  document.getElementById('thumb-val').style.background = hex;
+}
+
+function loadHsvFromHex(hex) {
+  const [h, s, v2] = hexToHsv(hex);
+  hsv.h = h; hsv.s = s; hsv.v = v2;
+  updateHsvUI();
+}
+
+// ── Drag logic for custom slider tracks ──────────────────────────────────────
+function makeSliderDraggable(trackId, onDrag) {
+  const track = document.getElementById(trackId);
+  let dragging = false;
+
+  function getVal(e) {
+    const rect = track.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }
+
+  track.addEventListener('mousedown', e => { dragging = true; onDrag(getVal(e)); });
+  track.addEventListener('touchstart', e => { dragging = true; onDrag(getVal(e)); e.stopPropagation(); }, { passive: true });
+  document.addEventListener('mousemove', e => { if (dragging) onDrag(getVal(e)); });
+  document.addEventListener('touchmove', e => { if (dragging) onDrag(getVal(e)); }, { passive: true });
+  document.addEventListener('mouseup',  () => dragging = false);
+  document.addEventListener('touchend', () => dragging = false);
+}
+
+function initHsvSliders() {
+  makeSliderDraggable('track-hue', v => {
+    hsv.h = Math.round(v * 360);
+    updateHsvUI();
+    applyHsvColorToTab();
+  });
+  makeSliderDraggable('track-sat', v => {
+    hsv.s = Math.round(v * 100);
+    updateHsvUI();
+    applyHsvColorToTab();
+  });
+  makeSliderDraggable('track-val', v => {
+    hsv.v = Math.round(v * 100);
+    updateHsvUI();
+    applyHsvColorToTab();
+  });
+}
+
+function applyHsvColorToTab() {
+  const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
+  const key = TAB_CONFIG[activeStyleTab].key;
+  draftStyle[key] = hex;
+  updateQuickSwatchSelection(hex);
+  applyDraftToPreview();
+}
+
+// ── Preview ───────────────────────────────────────────────────────────────────
+function applyDraftToPreview() {
+  const p    = document.getElementById('preview-topbar');
+  const c    = document.getElementById('preview-canvas');
+  const card = document.getElementById('preview-card');
+  const lbl  = document.getElementById('preview-label');
+  const fab  = document.getElementById('preview-fab');
+  const sbtn = document.getElementById('preview-style-btn');
+  if (p)    p.style.background    = draftStyle.headerBg   || DEFAULTS.headerBg;
+  if (c)    c.style.background    = draftStyle.pageBg     || DEFAULTS.pageBg;
+  if (card) card.style.background = draftStyle.cardBg     || DEFAULTS.cardBg;
+  if (lbl)  lbl.style.color       = draftStyle.labelColor || DEFAULTS.labelColor;
+  if (fab)  fab.style.background  = draftStyle.fabBg      || DEFAULTS.fabBg;
+  if (sbtn) {
+    sbtn.style.background  = draftStyle.styleBtnBg || DEFAULTS.styleBtnBg;
+    sbtn.style.borderColor = draftStyle.styleBtnBg || '#e0e0e0';
+    sbtn.style.color       = draftStyle.styleBtnBg && draftStyle.styleBtnBg !== '#ffffff' ? '#fff' : '#888';
+  }
+}
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+function setActiveTab(tab) {
+  activeStyleTab = tab;
+  document.querySelectorAll('.style-tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.tab === tab));
+  const key     = TAB_CONFIG[tab].key;
+  const folder  = state.folders[state.activeFolderIdx];
+  const current = draftStyle[key] || folder[key] || DEFAULTS[key];
+  loadHsvFromHex(current);
+  updateQuickSwatchSelection(current);
+}
+
+function updateQuickSwatchSelection(hex) {
+  document.querySelectorAll('.q-swatch').forEach(s =>
+    s.classList.toggle('selected', s.dataset.color.toLowerCase() === hex.toLowerCase()));
+}
+
+function buildQuickSwatches() {
+  const el = document.getElementById('quick-swatches');
+  el.innerHTML = '';
+  QUICK_COLORS.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'q-swatch';
+    s.dataset.color = c;
+    s.style.background = c;
+    if (c === '#ffffff' || c === '#f8f7f4') s.style.outline = '1.5px solid #ddd';
+    s.addEventListener('click', () => {
+      loadHsvFromHex(c);
+      applyHsvColorToTab();
+    });
+    el.appendChild(s);
+  });
+}
+
+// ── Tab click handlers ────────────────────────────────────────────────────────
+document.querySelectorAll('.style-tab').forEach(t =>
+  t.addEventListener('click', () => setActiveTab(t.dataset.tab)));
+
+// ── Open modal ────────────────────────────────────────────────────────────────
+document.getElementById('customize-btn').addEventListener('click', () => {
+  if (state.activeFolderIdx === null) return;
+  const folder = state.folders[state.activeFolderIdx];
+  draftStyle = {
+    headerBg:   folder.headerBg   || DEFAULTS.headerBg,
+    pageBg:     folder.pageBg     || DEFAULTS.pageBg,
+    cardBg:     folder.cardBg     || DEFAULTS.cardBg,
+    labelColor: folder.labelColor || DEFAULTS.labelColor,
+    styleBtnBg: folder.styleBtnBg || DEFAULTS.styleBtnBg,
+    fabBg:      folder.fabBg      || DEFAULTS.fabBg,
+  };
+  activeStyleTab = 'header';
+  document.querySelectorAll('.style-tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.tab === 'header'));
+
+  buildQuickSwatches();
+  openModal('modal-customize');
+
+  requestAnimationFrame(() => {
+    initHsvSliders();
+    loadHsvFromHex(draftStyle.headerBg);
+    updateQuickSwatchSelection(draftStyle.headerBg);
+    applyDraftToPreview();
+  });
+});
+
+document.getElementById('cancel-customize').addEventListener('click', () => closeModal('modal-customize'));
+
+document.getElementById('confirm-customize').addEventListener('click', () => {
+  if (state.activeFolderIdx === null) return;
+  Object.assign(state.folders[state.activeFolderIdx], draftStyle);
+  renderFolders();
+  renderContent();
+  closeModal('modal-customize');
+  toast('Style updated ✦');
+});
+
+// ─── DELETE CONFIRM ───────────────────────────────────────────────────────────
+
+let _deleteCallback = null;
+
+function showDeleteConfirm(msg, onConfirm) {
+  document.getElementById('delete-msg').textContent = msg;
+  _deleteCallback = onConfirm;
+  openModal('modal-delete');
+}
+
+document.getElementById('cancel-delete').addEventListener('click', () => {
+  _deleteCallback = null;
+  closeModal('modal-delete');
+});
+
+document.getElementById('confirm-delete').addEventListener('click', () => {
+  if (_deleteCallback) _deleteCallback();
+  _deleteCallback = null;
+  closeModal('modal-delete');
+});
+
+// ─── LIGHTBOX ────────────────────────────────────────────────────────────────
+
+function openLightbox(img) {
+  document.getElementById('lightbox-img').src   = img.src;
+  document.getElementById('lightbox-title').textContent = img.name;
+  document.getElementById('lightbox').classList.add('open');
+}
+
+document.getElementById('lightbox-close').addEventListener('click', () => {
+  document.getElementById('lightbox').classList.remove('open');
+});
+
+document.getElementById('lightbox').addEventListener('click', e => {
+  if (e.target === document.getElementById('lightbox')) {
+    document.getElementById('lightbox').classList.remove('open');
+  }
+});
+
+// ─── TOAST ────────────────────────────────────────────────────────────────────
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ─── INDEXEDDB STORAGE ───────────────────────────────────────────────────────
+
+const DB_NAME    = 'VaultDB';
+const DB_VERSION = 1;
+let db;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('folders')) {
+        d.createObjectStore('folders', { keyPath: 'id', autoIncrement: true });
+      }
+      if (!d.objectStoreNames.contains('images')) {
+        const imgStore = d.createObjectStore('images', { keyPath: 'id', autoIncrement: true });
+        imgStore.createIndex('folderId', 'folderId', { unique: false });
+      }
+    };
+    req.onsuccess = e => { db = e.target.result; resolve(db); };
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+
+function dbGet(store, key) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = () => res(req.result);
+    req.onerror   = () => rej(req.error);
+  });
+}
+
+function dbGetAll(store) {
+  return new Promise((res, rej) => {
+    const tx  = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = () => res(req.result);
+    req.onerror   = () => rej(req.error);
+  });
+}
+
+function dbGetAllByIndex(store, index, value) {
+  return new Promise((res, rej) => {
+    const tx  = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).index(index).getAll(value);
+    req.onsuccess = () => res(req.result);
+    req.onerror   = () => rej(req.error);
+  });
+}
+
+function dbPut(store, item) {
+  return new Promise((res, rej) => {
+    const tx  = db.transaction(store, 'readwrite');
+    const req = tx.objectStore(store).put(item);
+    req.onsuccess = () => res(req.result);
+    req.onerror   = () => rej(req.error);
+  });
+}
+
+function dbDelete(store, key) {
+  return new Promise((res, rej) => {
+    const tx  = db.transaction(store, 'readwrite');
+    const req = tx.objectStore(store).delete(key);
+    req.onsuccess = () => res();
+    req.onerror   = () => rej(req.error);
+  });
+}
+
+// ─── PERSIST HELPERS ─────────────────────────────────────────────────────────
+
+async function saveFolderToDB(folder) {
+  // folder has id if existing, no id if new
+  const saved = await dbPut('folders', folder);
+  if (!folder.id) folder.id = saved;
+  return folder;
+}
+
+async function saveImageToDB(folderId, src, name) {
+  const img = { folderId, src, name, addedAt: Date.now() };
+  const id  = await dbPut('images', img);
+  img.id = id;
+  return img;
+}
+
+async function deleteFolderFromDB(folderId) {
+  // delete all images in folder first
+  const imgs = await dbGetAllByIndex('images', 'folderId', folderId);
+  for (const img of imgs) await dbDelete('images', img.id);
+  await dbDelete('folders', folderId);
+}
+
+async function deleteImageFromDB(imageId) {
+  await dbDelete('images', imageId);
+}
+
+// ─── LOAD STATE FROM DB ───────────────────────────────────────────────────────
+
+async function loadFromDB() {
+  const folders = await dbGetAll('folders');
+  const images  = await dbGetAll('images');
+
+  // group images by folderId
+  const imgMap = {};
+  images.forEach(img => {
+    if (!imgMap[img.folderId]) imgMap[img.folderId] = [];
+    imgMap[img.folderId].push(img);
+  });
+
+  state.folders = folders.map(f => ({
+    ...f,
+    images: (imgMap[f.id] || []).sort((a, b) => a.addedAt - b.addedAt)
+  }));
+
+  // sort folders by createdAt
+  state.folders.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+// ─── OVERRIDE CRUD TO PERSIST ─────────────────────────────────────────────────
+
+const _origCreateFolder = createFolder;
+async function createFolderPersist(name, color, font) {
+  const folder = {
+    name, color, font,
+    cardBg: '#ffffff', labelColor: '#888888',
+    headerBg: '', pageBg: '', styleBtnBg: '', fabBg: '',
+    createdAt: Date.now(),
+    images: []
+  };
+  await saveFolderToDB(folder);
+  state.folders.push(folder);
+  if (state.activeFolderIdx === null) state.activeFolderIdx = state.folders.length - 1;
+  renderFolders();
+  renderContent();
+  toast(`Folder "${name}" created ✦`);
+}
+
+const _origAddImage = addImage;
+async function addImagePersist(src, name) {
+  if (state.activeFolderIdx === null) return;
+  const folder = state.folders[state.activeFolderIdx];
+  const img    = await saveImageToDB(folder.id, src, name);
+  folder.images.push(img);
+  renderFolders();
+  renderContent();
+  toast(`Added "${name}" 🖼`);
+}
+
+// patch delete folder
+const origShowDeleteConfirm = showDeleteConfirm;
+function showDeleteConfirm(msg, onConfirm) {
+  document.getElementById('delete-msg').textContent = msg;
+  _deleteCallback = onConfirm;
+  openModal('modal-delete');
+}
+
+// ─── PATCH CONFIRM BUTTONS TO USE PERSIST VERSIONS ───────────────────────────
+
+// patch folder creation confirm
+document.getElementById('confirm-folder').addEventListener('click', async () => {
+  const name = document.getElementById('input-folder-name').value.trim();
+  if (!name) { toast('Please enter a folder name'); return; }
+  await createFolderPersist(name, hsvToHex(hsvF.h, hsvF.s, hsvF.v), selectedFont);
+  closeModal('modal-folder');
+}, { once: false });
+
+// patch image add confirm  
+document.getElementById('confirm-image').addEventListener('click', async () => {
+  if (!pendingImageData) { toast('Please select an image first'); return; }
+  const name = document.getElementById('input-img-name').value.trim() || 'Untitled';
+  await addImagePersist(pendingImageData, name);
+  closeModal('modal-image');
+}, { once: false });
+
+// patch folder style save
+document.getElementById('confirm-customize').addEventListener('click', async () => {
+  if (state.activeFolderIdx === null) return;
+  const folder = state.folders[state.activeFolderIdx];
+  Object.assign(folder, draftStyle);
+  await saveFolderToDB(folder);
+  renderFolders();
+  renderContent();
+  closeModal('modal-customize');
+  toast('Style updated ✦');
+}, { once: false });
+
+// patch delete image confirm
+document.getElementById('confirm-delete').addEventListener('click', async () => {
+  if (_deleteCallback) {
+    // wrap to also persist
+    await _deleteCallback();
+  }
+  _deleteCallback = null;
+  closeModal('modal-delete');
+}, { once: false });
+
+// ─── SWIPE HINT ──────────────────────────────────────────────────────────────
+
+setTimeout(() => {
+  const hint = document.getElementById('swipe-hint');
+  if (hint) hint.style.opacity = '0';
+}, 4000);
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+
+async function init() {
+  await openDB();
+  await loadFromDB();
+  if (state.folders.length > 0 && state.activeFolderIdx === null) {
+    state.activeFolderIdx = 0;
+  }
+  renderFolders();
+  renderContent();
+  document.getElementById('customize-btn').style.display = 'none';
+
+  // register service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+// Remove old duplicate event listeners by cloning nodes
+['confirm-folder','confirm-image','confirm-customize','confirm-delete'].forEach(id => {
+  const el  = document.getElementById(id);
+  const clone = el.cloneNode(true);
+  el.parentNode.replaceChild(clone, el);
+});
+
+// Re-attach after clone
+document.getElementById('confirm-folder').addEventListener('click', async () => {
+  const name = document.getElementById('input-folder-name').value.trim();
+  if (!name) { toast('Please enter a folder name'); return; }
+  await createFolderPersist(name, hsvToHex(hsvF.h, hsvF.s, hsvF.v), selectedFont);
+  closeModal('modal-folder');
+});
+
+document.getElementById('confirm-image').addEventListener('click', async () => {
+  if (!pendingImageData) { toast('Please select an image first'); return; }
+  const name = document.getElementById('input-img-name').value.trim() || 'Untitled';
+  await addImagePersist(pendingImageData, name);
+  closeModal('modal-image');
+});
+
+document.getElementById('confirm-customize').addEventListener('click', async () => {
+  if (state.activeFolderIdx === null) return;
+  const folder = state.folders[state.activeFolderIdx];
+  Object.assign(folder, draftStyle);
+  await saveFolderToDB(folder);
+  renderFolders();
+  renderContent();
+  closeModal('modal-customize');
+  toast('Style updated ✦');
+});
+
+document.getElementById('confirm-delete').addEventListener('click', async () => {
+  if (_deleteCallback) await _deleteCallback();
+  _deleteCallback = null;
+  closeModal('modal-delete');
+});
+
+document.getElementById('cancel-delete').addEventListener('click', () => {
+  _deleteCallback = null;
+  closeModal('modal-delete');
+});
+
+// Patch renderFolders delete to persist
+function renderFolders() {
+  const list = document.getElementById('folder-list');
+  list.innerHTML = '';
+  state.folders.forEach((f, i) => {
+    const item = document.createElement('div');
+    item.className = 'folder-item' + (state.activeFolderIdx === i ? ' active' : '');
+    item.style.setProperty('--f-color', f.color);
+    item.innerHTML = `
+      <div class="folder-dot" style="background:${f.color};--f-color:${f.color}"></div>
+      <span class="folder-label" style="font-family:${f.font}">${f.name}</span>
+      <span class="folder-count">${f.images.length}</span>
+      <button class="folder-delete-btn" title="Delete folder">🗑</button>
+    `;
+    item.addEventListener('click', e => {
+      if (e.target.closest('.folder-delete-btn')) return;
+      state.activeFolderIdx = i;
+      closeSidebar();
+      renderFolders();
+      renderContent();
+    });
+    item.querySelector('.folder-delete-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      showDeleteConfirm(
+        `Delete folder "${f.name}"?`,
+        async () => {
+          await deleteFolderFromDB(f.id);
+          state.folders.splice(i, 1);
+          if (state.activeFolderIdx === i) state.activeFolderIdx = state.folders.length ? 0 : null;
+          else if (state.activeFolderIdx > i) state.activeFolderIdx--;
+          renderFolders();
+          renderContent();
+          toast(`Folder "${f.name}" deleted`);
+        }
+      );
+    });
+    list.appendChild(item);
+  });
+}
+
+// Patch renderContent image delete to persist
+function renderContent() {
+  const grid       = document.getElementById('grid');
+  const emptyState = document.getElementById('empty-state');
+  const noFolder   = document.getElementById('no-folder-state');
+  const fab        = document.getElementById('fab');
+  const titleEl    = document.getElementById('folder-title');
+  const metaEl     = document.getElementById('folder-meta');
+
+  grid.innerHTML = '';
+  emptyState.classList.remove('visible');
+  noFolder.classList.remove('visible');
+
+  if (state.folders.length === 0) {
+    emptyState.classList.add('visible');
+    emptyState.querySelector('.empty-title').textContent = 'New user, add something';
+    emptyState.querySelector('.empty-sub').textContent   = 'Create a folder and start filling it with what you love.';
+    emptyState.querySelector('.empty-icon').textContent  = '🚀';
+    fab.classList.add('hidden');
+    titleEl.textContent = 'Vault';
+    metaEl.textContent  = 'No folders yet';
+    document.documentElement.style.setProperty('--folder-color', '#1a1a1a');
+    document.getElementById('customize-btn').style.display = 'none';
+    document.getElementById('topbar').style.background = '';
+    document.getElementById('content').style.background = '';
+    return;
+  }
+
+  if (state.activeFolderIdx === null) {
+    noFolder.classList.add('visible');
+    fab.classList.add('hidden');
+    titleEl.textContent = 'Vault';
+    metaEl.textContent  = `${state.folders.length} folder${state.folders.length !== 1 ? 's' : ''}`;
+    document.getElementById('customize-btn').style.display = 'none';
+    document.getElementById('topbar').style.background = '';
+    document.getElementById('content').style.background = '';
+    return;
+  }
+
+  const folder = state.folders[state.activeFolderIdx];
+  document.documentElement.style.setProperty('--folder-color', folder.color);
+  document.getElementById('customize-btn').style.display = '';
+
+  const topbar  = document.getElementById('topbar');
+  const content = document.getElementById('content');
+  topbar.style.background   = folder.headerBg   || '#f8f7f4';
+  topbar.style.borderColor  = folder.headerBg   ? 'transparent' : '#ebebeb';
+  content.style.background  = folder.pageBg     || '#f8f7f4';
+  const custBtn = document.getElementById('customize-btn');
+  custBtn.style.background  = folder.styleBtnBg || 'transparent';
+  custBtn.style.color       = folder.styleBtnBg ? '#fff' : '#888';
+  custBtn.style.borderColor = folder.styleBtnBg || '#e0e0e0';
+
+  titleEl.textContent      = folder.name;
+  titleEl.style.fontFamily = folder.font;
+  metaEl.textContent       = `${folder.images.length} image${folder.images.length !== 1 ? 's' : ''}`;
+
+  fab.classList.remove('hidden');
+  fab.style.background = folder.fabBg || folder.color;
+
+  if (folder.images.length === 0) {
+    emptyState.classList.add('visible');
+    emptyState.querySelector('.empty-title').textContent = 'Folder is empty';
+    emptyState.querySelector('.empty-sub').textContent   = 'Tap + to add your first image here.';
+    emptyState.querySelector('.empty-icon').textContent  = '📂';
+    return;
+  }
+
+  folder.images.forEach((img, idx) => {
+    const card = document.createElement('div');
+    card.className = 'img-card';
+    card.style.animationDelay = `${idx * 40}ms`;
+    card.style.fontFamily     = folder.font;
+    card.style.background     = folder.cardBg || '#ffffff';
+    card.innerHTML = `
+      <div class="img-card-inner">
+        <img src="${img.src}" alt="${img.name}" loading="lazy" />
+        <button class="img-delete-btn" title="Delete">✕</button>
+      </div>
+      <div class="img-label" style="color:${folder.labelColor || '#888888'};font-family:${folder.font}">${img.name}</div>
+    `;
+    card.querySelector('img').addEventListener('click', () => openLightbox(img));
+    card.querySelector('.img-delete-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      showDeleteConfirm(
+        `Delete "${img.name}"?`,
+        async () => {
+          await deleteImageFromDB(img.id);
+          folder.images.splice(idx, 1);
+          renderFolders();
+          renderContent();
+          toast('Image deleted');
+        }
+      );
+    });
+    grid.appendChild(card);
+  });
+}
+
+init();
+</script>
+</body>
+</html>
